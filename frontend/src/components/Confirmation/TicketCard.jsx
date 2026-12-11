@@ -3,14 +3,18 @@ import { useState } from "react";
 export default function TicketCard({ ticketData }) {
   const {
     bookingId = "DEMO-TKT-000000",
+    pnr,
     origin = "Kolkata",
     destination = "Durgapur",
     operatorName = "SBSTC Express",
+    busNumber,
     busType = "Volvo AC Seater (2+2)",
     departureTime = "07:30 AM",
     arrivalTime = "10:45 AM",
     duration = "3h 15m",
     date = "Today",
+    boardingPoint,
+    droppingPoint,
     seats = ["1A"],
     passengers = [],
     contact = {},
@@ -18,6 +22,7 @@ export default function TicketCard({ ticketData }) {
     taxesAndFees = 24,
     totalAmount = 504,
     paymentMethod = "UPI (Demo)",
+    paymentStatus,
     isDirectNavigation = false,
   } = ticketData || {};
 
@@ -56,8 +61,8 @@ export default function TicketCard({ ticketData }) {
           </div>
 
           <div className="ticket-ref-block">
-            <span className="ticket-ref-label">Booking Reference</span>
-            <span className="ticket-ref-id code-font">{bookingId}</span>
+            <span className="ticket-ref-label">Booking Reference (PNR)</span>
+            <span className="ticket-ref-id code-font">{pnr || bookingId}</span>
             <span className="ticket-issue-date">Issued: {issuedTimestamp}</span>
           </div>
         </header>
@@ -69,7 +74,7 @@ export default function TicketCard({ ticketData }) {
           <div className="journey-endpoint origin">
             <span className="station-city">{origin}</span>
             <span className="station-time">{departureTime}</span>
-            <span className="station-label">Boarding Stop</span>
+            <span className="station-label">{boardingPoint || "Boarding Stop"}</span>
           </div>
 
           <div className="journey-duration-wrap">
@@ -87,7 +92,7 @@ export default function TicketCard({ ticketData }) {
           <div className="journey-endpoint destination">
             <span className="station-city">{destination}</span>
             <span className="station-time">{arrivalTime}</span>
-            <span className="station-label">Destination Stop</span>
+            <span className="station-label">{droppingPoint || "Destination Stop"}</span>
           </div>
         </div>
 
@@ -106,8 +111,8 @@ export default function TicketCard({ ticketData }) {
             <span className="detail-value seats-highlight">{seats.join(", ")}</span>
           </div>
           <div className="bus-detail-item">
-            <span className="detail-label">Boarding Bay</span>
-            <span className="detail-value">Bay 4 • Platform A</span>
+            <span className="detail-label">Vehicle / Bay</span>
+            <span className="detail-value">{busNumber ? `${busNumber} • Bay 4` : "Bay 4 • Platform A"}</span>
           </div>
         </div>
 
@@ -259,7 +264,7 @@ export default function TicketCard({ ticketData }) {
             <span className="total-paid-label">Total Simulated Amount</span>
             <span className="total-paid-price">₹{totalAmount}</span>
             <span className="payment-status-pill">
-              {isDirectNavigation ? "UNVERIFIED PREVIEW" : "DEMO SIMULATED"}
+              {paymentStatus || (isDirectNavigation ? "UNVERIFIED PREVIEW" : "DEMO SIMULATED")}
             </span>
           </div>
         </footer>

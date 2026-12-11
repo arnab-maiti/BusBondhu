@@ -12,43 +12,49 @@ datasource db {
 }
 
 model Bus {
-  id        Int           @id @default(autoincrement())
-  busNumber String        @unique
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
-  locations BusLocation[]
+  id         Int           @id @default(autoincrement())
+  busNumber  String        @unique
+  // Physical seat layouts are versioned per bus. Trip inventory always snapshots
+  // the bus's active layout version at initialization time.
+  activeSeatLayoutVersion Int      @default(1)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  locations  BusLocation[]
   gpsDevices GpsDevice[]
   operatorId Int?
-  operator Operator? @relation(fields: [operatorId], references: [id], onDelete: SetNull)
-  trips Trip[]
+  operator   Operator?     @relation(fields: [operatorId], references: [id], onDelete: SetNull)
+  trips      Trip[]
+  seats      BusSeat[]
 }
 
 model BusLocation {
-  id        Int      @id @default(autoincrement())
-  busId     Int
-  latitude  Float
-  longitude Float
-  speed     Float    @default(0)
+  id         Int      @id @default(autoincrement())
+  busId      Int
+  latitude   Float
+  longitude  Float
+  speed      Float    @default(0)
   recordedAt DateTime @default(now())
 
   bus Bus @relation(fields: [busId], references: [id], onDelete: Cascade)
 
   @@index([busId, recordedAt])
 }
+
 model GpsDevice {
-  id         Int      @id @default(autoincrement())
+  id         Int       @id @default(autoincrement())
   name       String
-  keyHash    String   @unique
+  keyHash    String    @unique
   busId      Int
-  isActive   Boolean  @default(true)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  isActive   Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
   lastUsedAt DateTime?
 
   bus Bus @relation(fields: [busId], references: [id], onDelete: Cascade)
 
   @@index([busId])
 }
+
 model Operator {
   id          Int      @id @default(autoincrement())
   name        String   @unique
@@ -60,27 +66,28 @@ model Operator {
   routes Route[]
   buses  Bus[]
 }
+
 model Route {
-  id          Int      @id @default(autoincrement())
+  id          Int     @id @default(autoincrement())
   name        String
-  code        String   @unique
+  code        String  @unique
   description String?
-  isActive    Boolean  @default(true)
+  isActive    Boolean @default(true)
 
   operatorId Int
   operator   Operator @relation(fields: [operatorId], references: [id], onDelete: Restrict)
 
-  stops RouteStop[]
-  trips Trip[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  stops     RouteStop[]
+  trips     Trip[]
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
 
   @@index([operatorId])
   @@index([isActive])
 }
 
 model Stop {
-  id        Int      @id @default(autoincrement())
+  id        Int     @id @default(autoincrement())
   name      String
   address   String?
   latitude  Float?
@@ -109,6 +116,7 @@ model RouteStop {
   @@unique([routeId, sequence])
   @@index([stopId])
 }
+
 enum TripStatus {
   SCHEDULED
   BOARDING
@@ -119,16 +127,19 @@ enum TripStatus {
 }
 
 model Trip {
-  id          Int        @id @default(autoincrement())
-  busId       Int
-  routeId     Int
-  journeyDate DateTime
+  id            Int        @id @default(autoincrement())
+  busId         Int
+  routeId       Int
+  journeyDate   DateTime
   departureTime DateTime
   arrivalTime   DateTime
-  status      TripStatus @default(SCHEDULED)
+  status        TripStatus @default(SCHEDULED)
 
   bus   Bus   @relation(fields: [busId], references: [id], onDelete: Restrict)
   route Route @relation(fields: [routeId], references: [id], onDelete: Restrict)
+
+  seats    TripSeat[]
+  bookings Booking[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -136,4 +147,356 @@ model Trip {
   @@index([journeyDate, status])
   @@index([busId, journeyDate])
   @@index([routeId, journeyDate])
+  @@index([journeyDate, departureTime, id])
+  @@index([busId, departureTime])
+}
+
+enum SeatType {
+  SEATER
+  SLEEPER
+  SEMI_SLEEPER
+  LADIES
+  ACCESSIBLE
+}
+
+enum SeatStatus {
+  AVAILABLE
+  LOCKED
+  BOOKED
+  BLOCKED
+}
+
+// Physical seat definition for a bus. Independent from trip inventory.
+// layoutVersion identifies one immutable layout configuration for the bus.
+model BusSeat {
+  id            Int      @id @default(autoincrement())
+  busId         Int
+  layoutVersion Int      @default(1)
+  seatNumber    String
+  rowNumber     Int
+  columnNumber  Int
+  deck          Int      @default(1)
+  seatType      SeatType @default(SEATER)
+  isActive      Boolean  @default(true)
+
+  bus       Bus        @relation(fields: [busId], references: [id], onDelete: Cascade)
+  tripSeats TripSeat[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // A seat number is unique within one layout version of a bus.
+  @@unique([busId, layoutVersion, seatNumber])
+  // Two physical seats cannot occupy the same position in one layout version.
+  @@unique([busId, layoutVersion, deck, rowNumber, columnNumber])
+  @@index([busId, layoutVersion, isActive])
+  @@index([busId, layoutVersion, seatType])
+}
+
+// Trip-specific inventory snapshot. Booking/locking state belongs here.
+model TripSeat {
+  id        Int        @id @default(autoincrement())
+  tripId    Int
+  busSeatId Int
+  status    SeatStatus @default(AVAILABLE)
+
+  trip    Trip    @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  busSeat BusSeat @relation(fields: [busSeatId], references: [id], onDelete: Restrict)
+
+  bookingSeats BookingSeat[]
+  statusAudits SeatStatusAudit[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tripId, busSeatId])
+  @@index([tripId, status])
+  @@index([busSeatId])
+}
+
+// Durable audit trail for manual administrative seat-status changes. The
+// project does not yet have per-user operator identities, so actor records the
+// authentication mechanism rather than a person.
+model SeatStatusAudit {
+  id             Int        @id @default(autoincrement())
+  tripSeatId     Int
+  previousStatus SeatStatus
+  newStatus      SeatStatus
+  actor          String     @default("ADMIN_API_KEY")
+  createdAt      DateTime   @default(now())
+
+  tripSeat TripSeat @relation(fields: [tripSeatId], references: [id], onDelete: Cascade)
+
+  @@index([tripSeatId, createdAt])
+}
+
+enum VerificationChannel {
+  EMAIL
+  PHONE
+}
+
+model Passenger {
+  id              Int       @id @default(autoincrement())
+  fullName        String
+  email           String    @unique
+  phone           String    @unique
+  passwordHash    String
+  isActive        Boolean   @default(true)
+  emailVerifiedAt DateTime?
+  phoneVerifiedAt DateTime?
+  // Bumped when every outstanding access token must stop working.
+  tokenVersion    Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  sessions            PassengerSession[]
+  passwordResetTokens PasswordResetToken[]
+  verificationTokens  PassengerVerificationToken[]
+  bookings            Booking[]
+
+  @@index([isActive])
+}
+
+// One row per active refresh session. Only a SHA-256 hash of the opaque
+// refresh token is stored; raw tokens never touch the database.
+model PassengerSession {
+  id                  Int       @id @default(autoincrement())
+  passengerId         Int
+  refreshTokenHash    String    @unique
+  expiresAt           DateTime
+  revokedAt           DateTime?
+  replacedBySessionId Int?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  passenger Passenger @relation(fields: [passengerId], references: [id], onDelete: Cascade)
+
+  @@index([passengerId, revokedAt])
+  @@index([expiresAt])
+  // Supports walking the rotation chain (replacedBySessionId) for family
+  // scoping and ancestor lookups without a separate familyId column.
+  @@index([replacedBySessionId])
+}
+
+// Email/phone verification tokens are single-use and expiring. Only a
+// SHA-256 hash of the raw token is stored.
+model PassengerVerificationToken {
+  id          Int                 @id @default(autoincrement())
+  passengerId Int
+  channel     VerificationChannel
+  tokenHash   String              @unique
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime            @default(now())
+
+  passenger Passenger @relation(fields: [passengerId], references: [id], onDelete: Cascade)
+
+  @@index([passengerId, channel, consumedAt])
+  @@index([expiresAt])
+}
+
+// Password reset tokens are single-use. Only a SHA-256 hash is stored.
+model PasswordResetToken {
+  id          Int       @id @default(autoincrement())
+  passengerId Int
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  passenger Passenger @relation(fields: [passengerId], references: [id], onDelete: Cascade)
+
+  @@index([passengerId, usedAt])
+  @@index([expiresAt])
+}
+
+// Shared, atomic counter for failed authenticated change-password attempts.
+// The key is "password-change:<passengerId>"; the row is deleted when its
+// fixed window expires, so there is no permanent account lockout.
+model PasswordChangeRateLimit {
+  key        String   @id
+  totalHits  Int      @default(0)
+  resetTime  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([resetTime])
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  EXPIRED
+  CANCELLED
+}
+
+model Booking {
+  id               Int           @id @default(autoincrement())
+  bookingReference String        @unique
+  tripId           Int
+  passengerId      Int?
+  status           BookingStatus @default(PENDING)
+  totalAmount      Decimal       @db.Decimal(12, 2)
+  currency         String        @default("INR")
+  expiresAt        DateTime?
+  confirmedAt      DateTime?
+  cancelledAt      DateTime?
+
+  trip      Trip          @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  passenger Passenger?    @relation(fields: [passengerId], references: [id], onDelete: SetNull)
+  seats     BookingSeat[]
+  payments  Payment[]
+  statusAudits BookingStatusAudit[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tripId, status])
+  @@index([status, expiresAt])
+  // Covers the passenger history query filtered by status and ordered by
+  // newest-first creation time. The previous [passengerId] index was a
+  // strict prefix of this one.
+  @@index([passengerId, status, createdAt, id])
+}
+
+// Historical booking-seat records are retained after expiry or cancellation.
+// A partial unique index created in the migration enforces that a TripSeat is
+// actively assigned to at most one Booking.
+model BookingSeat {
+  id         Int      @id @default(autoincrement())
+  bookingId  Int
+  tripSeatId Int
+  seatPrice  Decimal  @db.Decimal(12, 2)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  booking  Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  tripSeat TripSeat @relation(fields: [tripSeatId], references: [id], onDelete: Restrict)
+
+  @@unique([bookingId, tripSeatId])
+  @@index([bookingId])
+  @@index([tripSeatId, isActive])
+}
+
+// Append-only booking lifecycle audit. The current booking state stays in
+// Booking.status; this table records who or what caused each transition.
+model BookingStatusAudit {
+  id             Int            @id @default(autoincrement())
+  bookingId      Int
+  previousStatus BookingStatus?
+  newStatus      BookingStatus
+  actor          String
+  reason         String?
+  createdAt      DateTime       @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, createdAt])
+}
+
+// A booking can have multiple payment attempts. Only a verified CAPTURED
+// payment may trigger booking confirmation and seat finalization.
+enum PaymentProvider {
+  RAZORPAY
+}
+
+enum PaymentStatus {
+  CREATED
+  PENDING
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  CANCELLED
+}
+
+enum WebhookEventStatus {
+  RECEIVED
+  PROCESSING
+  PROCESSED
+  FAILED
+  IGNORED
+}
+
+model Payment {
+  id                 Int             @id @default(autoincrement())
+  bookingId          Int
+  provider           PaymentProvider @default(RAZORPAY)
+  status             PaymentStatus   @default(CREATED)
+  amount             Decimal         @db.Decimal(12, 2)
+  currency           String          @default("INR")
+  idempotencyKey     String          @unique
+  gatewayOrderId     String?         @unique
+  gatewayPaymentId   String?         @unique
+  paymentMethod      String?
+  failureCode        String?
+  failureDescription String?
+  gatewayMetadata    Json?
+  authorizedAt       DateTime?
+  capturedAt         DateTime?
+  failedAt           DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  booking       Booking        @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  refunds       Refund[]
+  webhookEvents WebhookEvent[]
+
+  @@index([bookingId, status])
+  @@index([provider, status, createdAt])
+}
+
+// Phase 5 supports full refunds for confirmed bookings only. A captured
+// Payment may have at most one refund record, and a refund is reported as
+// PROCESSED only after Razorpay confirms it.
+enum RefundStatus {
+  REQUESTED
+  PROCESSING
+  PROCESSED
+  FAILED
+}
+
+model Refund {
+  id                 Int             @id @default(autoincrement())
+  paymentId          Int             @unique
+  provider           PaymentProvider @default(RAZORPAY)
+  status             RefundStatus    @default(REQUESTED)
+  amount             Decimal         @db.Decimal(12, 2)
+  currency           String          @default("INR")
+  reason             String?
+  gatewayRefundId    String?         @unique
+  failureCode        String?
+  failureDescription String?
+  requestedAt        DateTime        @default(now())
+  processedAt        DateTime?
+  failedAt           DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+}
+
+// Durable webhook inbox. eventId is Razorpay's x-razorpay-event-id and
+// prevents the same delivery from being processed more than once.
+model WebhookEvent {
+  id                Int                @id @default(autoincrement())
+  provider          PaymentProvider    @default(RAZORPAY)
+  eventId           String             @unique
+  eventType         String
+  status            WebhookEventStatus @default(RECEIVED)
+  paymentId         Int?
+  payload           Json
+  signatureVerified Boolean            @default(false)
+  receivedAt        DateTime           @default(now())
+  processedAt       DateTime?
+  processingError   String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([status, receivedAt])
+  @@index([paymentId])
+  @@index([provider, eventType, receivedAt])
 }

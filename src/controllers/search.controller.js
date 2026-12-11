@@ -1,5 +1,7 @@
 import { searchTrips } from "../services/search.service.js";
 
+const MAX_PAGE = 100000;
+
 function parsePositiveInteger(value, defaultValue, max) {
   if (value === undefined) {
     return defaultValue;
@@ -24,7 +26,7 @@ function parsePositiveInteger(value, defaultValue, max) {
 
 export async function searchTripsController(req, res) {
   try {
-    const page = parsePositiveInteger(req.query.page, 1);
+    const page = parsePositiveInteger(req.query.page, 1, MAX_PAGE);
     const limit = parsePositiveInteger(req.query.limit, 20, 100);
 
     if (page === null || limit === null) {

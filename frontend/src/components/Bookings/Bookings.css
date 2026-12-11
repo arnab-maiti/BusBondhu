@@ -564,6 +564,19 @@
   box-shadow: var(--clay-pill-shadow);
 }
 
+.details-btn {
+  background: var(--clay-cream-surface);
+  border: 1.5px solid var(--clay-border);
+  color: var(--clay-brown);
+  box-shadow: var(--clay-pill-shadow);
+}
+
+.details-btn:hover {
+  background: var(--clay-beige);
+  color: var(--clay-orange);
+  transform: translateY(-1px);
+}
+
 .track-btn:hover {
   background: var(--clay-beige);
   color: var(--clay-orange);

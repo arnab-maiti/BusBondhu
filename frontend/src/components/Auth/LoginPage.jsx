@@ -158,9 +158,13 @@ export default function LoginPage({ onNavigate }) {
                 <label htmlFor="login-password" className="auth-label">
                   Password
                 </label>
-                <span className="forgot-disabled-hint" title="Disabled in demo prototype">
+                <button
+                  type="button"
+                  className="auth-link-subtle"
+                  onClick={() => onNavigate("forgot-password")}
+                >
                   Forgot password?
-                </span>
+                </button>
               </div>
               <div className={`clay-auth-input-box ${errors.password ? "has-error" : ""}`}>
                 <span className="input-affix-icon" aria-hidden="true">🔑</span>

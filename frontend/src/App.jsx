@@ -18,8 +18,26 @@ import PaymentPage from "./components/Payment/PaymentPage";
 import ConfirmationPage from "./components/Confirmation/ConfirmationPage";
 import LoginPage from "./components/Auth/LoginPage";
 import RegisterPage from "./components/Auth/RegisterPage";
+import ForgotPasswordPage from "./components/Auth/ForgotPasswordPage";
+import VerifyOtpPage from "./components/Auth/VerifyOtpPage";
+import ResetPasswordPage from "./components/Auth/ResetPasswordPage";
 import MyBookingsPage from "./components/Bookings/MyBookingsPage";
+import BookingDetailsPage from "./components/Bookings/BookingDetailsPage";
+import ETicketViewPage from "./components/Bookings/ETicketViewPage";
+import CancellationPage from "./components/Bookings/CancellationPage";
+import RefundDetailsPage from "./components/Bookings/RefundDetailsPage";
 import BusTrackingPage from "./components/Tracking/BusTrackingPage";
+import AdminDashboardPage from "./components/Admin/AdminDashboardPage";
+import PassengerProfilePage from "./components/Profile/PassengerProfilePage";
+import EditProfilePage from "./components/Profile/EditProfilePage";
+import AccountSettingsPage from "./components/Profile/AccountSettingsPage";
+import NotificationsCenterPage from "./components/Notifications/NotificationsCenterPage";
+import NotificationBell from "./components/Notifications/NotificationBell";
+import "./components/Notifications/Notifications.css";
+import {
+  getStoredNotifications,
+  saveStoredNotifications,
+} from "./components/Notifications/notificationFixtures";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:5000";
@@ -384,10 +402,42 @@ function ConnectionBadge({ connection, stale }) {
   );
 }
 
+const DEFAULT_PASSENGER_PROFILE = {
+  fullName: "Arnab Mukherjee",
+  email: "arnab.mukherjee@example.com",
+  phone: "9876543210",
+  dateOfBirth: "1997-04-15",
+  gender: "Male",
+  address: "Flat 4B, Greenfield Heights, New Town",
+  city: "Kolkata",
+  state: "West Bengal",
+  pinCode: "700156",
+  memberSince: "October 2026",
+  accountStatus: "Verified Passenger (Demo)",
+  preferences: {
+    language: "English",
+    emailNotifications: true,
+    smsNotifications: true,
+    profileVisibility: "transit-only",
+    dataSharing: true,
+  },
+};
 
 function getPageFromHash() {
   const hash = window.location.hash;
+  if (hash.startsWith("#/admin")) return "admin";
+  if (hash.startsWith("#/notifications")) return "notifications";
+  if (hash.match(/^#\/my-bookings\/([^/?#]+)\/ticket/)) return "booking-ticket";
+  if (hash.match(/^#\/my-bookings\/([^/?#]+)\/cancel/)) return "booking-cancel";
+  if (hash.match(/^#\/my-bookings\/([^/?#]+)\/refund/)) return "booking-refund";
+  if (hash.match(/^#\/my-bookings\/([^/?#]+)/)) return "booking-details";
   if (hash.startsWith("#/my-bookings")) return "my-bookings";
+  if (hash.startsWith("#/profile/edit")) return "profile-edit";
+  if (hash.startsWith("#/profile/settings")) return "profile-settings";
+  if (hash.startsWith("#/profile")) return "profile";
+  if (hash.startsWith("#/forgot-password")) return "forgot-password";
+  if (hash.startsWith("#/verify-otp")) return "verify-otp";
+  if (hash.startsWith("#/reset-password")) return "reset-password";
   if (hash.startsWith("#/login")) return "login";
   if (hash.startsWith("#/register")) return "register";
   if (hash.startsWith("#/booking/payment")) return "payment";
@@ -413,6 +463,21 @@ function getBookingIdFromHash() {
     return match[1];
   }
   return null;
+}
+
+function getMyBookingIdFromHash() {
+  const hash = window.location.hash;
+  const ticketMatch = hash.match(/^#\/my-bookings\/([^/?#]+)\/ticket/);
+  if (ticketMatch) return decodeURIComponent(ticketMatch[1]);
+  const cancelMatch = hash.match(/^#\/my-bookings\/([^/?#]+)\/cancel/);
+  if (cancelMatch) return decodeURIComponent(cancelMatch[1]);
+  const refundMatch = hash.match(/^#\/my-bookings\/([^/?#]+)\/refund/);
+  if (refundMatch) return decodeURIComponent(refundMatch[1]);
+  const detailsMatch = hash.match(/^#\/my-bookings\/([^/?#]+)/);
+  if (detailsMatch && !["ticket", "cancel", "refund"].includes(detailsMatch[1])) {
+    return decodeURIComponent(detailsMatch[1]);
+  }
+  return "BB-BK-739201";
 }
 
 function getTripIdFromHash() {
@@ -446,6 +511,7 @@ export default function App() {
   const [tripId, setTripId] = useState(getTripIdFromHash);
   const [trackTripId, setTrackTripId] = useState(getTrackTripIdFromHash);
   const [bookingId, setBookingId] = useState(getBookingIdFromHash);
+  const [myBookingId, setMyBookingId] = useState(getMyBookingIdFromHash);
   const [searchQuery, setSearchQuery] = useState(getSearchQueryFromHash);
   const [bookingData, setBookingData] = useState(() => {
     try {
@@ -455,6 +521,62 @@ export default function App() {
       return null;
     }
   });
+
+  const [recoveryData, setRecoveryData] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem("bb_recovery_data");
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const [passengerProfile, setPassengerProfile] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem("bb_passenger_profile");
+      return saved ? JSON.parse(saved) : DEFAULT_PASSENGER_PROFILE;
+    } catch {
+      return DEFAULT_PASSENGER_PROFILE;
+    }
+  });
+
+  const savePassengerProfile = (data) => {
+    setPassengerProfile(data);
+    try {
+      if (data) {
+        sessionStorage.setItem("bb_passenger_profile", JSON.stringify(data));
+      } else {
+        sessionStorage.removeItem("bb_passenger_profile");
+      }
+    } catch (e) {
+      console.error("Failed to save passenger profile to sessionStorage", e);
+    }
+  };
+
+  const updateProfilePreferences = (newPrefs) => {
+    setPassengerProfile((prev) => {
+      const updated = {
+        ...prev,
+        preferences: {
+          ...prev.preferences,
+          ...newPrefs,
+        },
+      };
+      try {
+        sessionStorage.setItem("bb_passenger_profile", JSON.stringify(updated));
+      } catch (e) {
+        console.error("Failed to save preferences to sessionStorage", e);
+      }
+      return updated;
+    });
+  };
+
+  const [notifications, setNotifications] = useState(getStoredNotifications);
+
+  const updateNotifications = (newList) => {
+    setNotifications(newList);
+    saveStoredNotifications(newList);
+  };
 
   const saveBookingData = (data) => {
     setBookingData(data);
@@ -466,6 +588,19 @@ export default function App() {
       }
     } catch (e) {
       console.error("Failed to save booking data to sessionStorage", e);
+    }
+  };
+
+  const saveRecoveryData = (data) => {
+    setRecoveryData(data);
+    try {
+      if (data) {
+        sessionStorage.setItem("bb_recovery_data", JSON.stringify(data));
+      } else {
+        sessionStorage.removeItem("bb_recovery_data");
+      }
+    } catch (e) {
+      console.error("Failed to save recovery data to sessionStorage", e);
     }
   };
 
@@ -485,8 +620,19 @@ export default function App() {
       if (newPage === "search") {
         setSearchQuery(getSearchQueryFromHash());
       }
+      if (newPage === "notifications") {
+        setNotifications(getStoredNotifications());
+      }
       if (newPage === "seats") {
         setTripId(getTripIdFromHash());
+      }
+      if (
+        newPage === "booking-details" ||
+        newPage === "booking-ticket" ||
+        newPage === "booking-cancel" ||
+        newPage === "booking-refund"
+      ) {
+        setMyBookingId(getMyBookingIdFromHash());
       }
       if (newPage === "confirmation") {
         setBookingId(getBookingIdFromHash());
@@ -505,6 +651,30 @@ export default function App() {
           // handled gracefully
         }
       }
+      if (
+        newPage === "profile" ||
+        newPage === "profile-edit" ||
+        newPage === "profile-settings"
+      ) {
+        try {
+          const saved = sessionStorage.getItem("bb_passenger_profile");
+          if (saved) setPassengerProfile(JSON.parse(saved));
+        } catch {
+          // handled gracefully
+        }
+      }
+      if (
+        newPage === "forgot-password" ||
+        newPage === "verify-otp" ||
+        newPage === "reset-password"
+      ) {
+        try {
+          const saved = sessionStorage.getItem("bb_recovery_data");
+          if (saved) setRecoveryData(JSON.parse(saved));
+        } catch {
+          // handled gracefully
+        }
+      }
     };
 
     window.addEventListener("hashchange", onHash);
@@ -515,8 +685,53 @@ export default function App() {
   }, []);
 
   const navigate = (next, queryParams = null) => {
-    if (next === "my-bookings") {
+    if (next === "admin") {
+      window.location.hash = "/admin/dashboard";
+    } else if (next === "my-bookings") {
       window.location.hash = "/my-bookings";
+    } else if (next === "booking-details") {
+      const id =
+        queryParams?.bookingId ||
+        (typeof queryParams === "string" ? queryParams : "BB-BK-739201");
+      window.location.hash = `/my-bookings/${encodeURIComponent(id)}`;
+    } else if (next === "booking-ticket") {
+      const id =
+        queryParams?.bookingId ||
+        (typeof queryParams === "string" ? queryParams : "BB-BK-739201");
+      window.location.hash = `/my-bookings/${encodeURIComponent(id)}/ticket`;
+    } else if (next === "booking-cancel") {
+      const id =
+        queryParams?.bookingId ||
+        (typeof queryParams === "string" ? queryParams : "BB-BK-739201");
+      window.location.hash = `/my-bookings/${encodeURIComponent(id)}/cancel`;
+    } else if (next === "notifications") {
+      window.location.hash = "/notifications";
+    } else if (next === "booking-refund") {
+      const id =
+        queryParams?.bookingId ||
+        (typeof queryParams === "string" ? queryParams : "BB-BK-739201");
+      window.location.hash = `/my-bookings/${encodeURIComponent(id)}/refund`;
+    } else if (next === "profile") {
+      window.location.hash = "/profile";
+    } else if (next === "profile-edit") {
+      window.location.hash = "/profile/edit";
+    } else if (next === "profile-settings") {
+      window.location.hash = "/profile/settings";
+    } else if (next === "forgot-password") {
+      if (queryParams && typeof queryParams === "object") {
+        saveRecoveryData(queryParams);
+      }
+      window.location.hash = "/forgot-password";
+    } else if (next === "verify-otp") {
+      if (queryParams && typeof queryParams === "object") {
+        saveRecoveryData(queryParams);
+      }
+      window.location.hash = "/verify-otp";
+    } else if (next === "reset-password") {
+      if (queryParams && typeof queryParams === "object") {
+        saveRecoveryData(queryParams);
+      }
+      window.location.hash = "/reset-password";
     } else if (next === "login") {
       window.location.hash = "/login";
     } else if (next === "register") {
@@ -582,6 +797,10 @@ export default function App() {
 
   const layoutKey = `${page}-${menuOpen}`;
 
+  if (page === "admin") {
+    return <AdminDashboardPage onNavigate={navigate} />;
+  }
+
   return (
     <div className="app-shell">
       <header className="site-header">
@@ -597,17 +816,6 @@ export default function App() {
             <span className="brand-tagline">Bengal Transit</span>
           </span>
         </a>
-
-        <button
-          className="menu-toggle"
-          type="button"
-          aria-expanded={menuOpen}
-          aria-controls="primary-navigation"
-          onClick={() => setMenuOpen((open) => !open)}
-        >
-          <span className="sr-only">Toggle navigation</span>
-          <span aria-hidden="true">{menuOpen ? "✕" : "☰"}</span>
-        </button>
 
         <nav
           id="primary-navigation"
@@ -632,10 +840,45 @@ export default function App() {
 
           <a
             href="#/my-bookings"
-            className={page === "my-bookings" ? "active" : ""}
+            className={
+              page === "my-bookings" ||
+              page === "booking-details" ||
+              page === "booking-ticket" ||
+              page === "booking-cancel" ||
+              page === "booking-refund"
+                ? "active"
+                : ""
+            }
             onClick={() => navigate("my-bookings")}
           >
             My Bookings
+          </a>
+
+          <a
+            href="#/notifications"
+            className={page === "notifications" ? "active" : ""}
+            onClick={() => navigate("notifications")}
+          >
+            Notifications
+            {notifications.filter((n) => !n.isRead).length > 0 && (
+              <span className="nav-unread-pill">
+                {notifications.filter((n) => !n.isRead).length}
+              </span>
+            )}
+          </a>
+
+          <a
+            href="#/profile"
+            className={
+              page === "profile" ||
+              page === "profile-edit" ||
+              page === "profile-settings"
+                ? "active"
+                : ""
+            }
+            onClick={() => navigate("profile")}
+          >
+            My Account
           </a>
 
           <a
@@ -654,6 +897,14 @@ export default function App() {
             Sign in
           </a>
 
+          <a
+            href="#/admin/dashboard"
+            className={page === "admin" ? "active" : ""}
+            onClick={() => navigate("admin")}
+          >
+            Admin
+          </a>
+
           {page === "dashboard" && (
             <a
               href="#journey"
@@ -663,10 +914,89 @@ export default function App() {
             </a>
           )}
         </nav>
+
+        <div className="header-controls">
+          <NotificationBell
+            notifications={notifications}
+            onUpdateNotifications={updateNotifications}
+            onNavigate={navigate}
+          />
+
+          <button
+            className="menu-toggle"
+            type="button"
+            aria-expanded={menuOpen}
+            aria-controls="primary-navigation"
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <span className="sr-only">Toggle navigation</span>
+            <span aria-hidden="true">{menuOpen ? "✕" : "☰"}</span>
+          </button>
+        </div>
       </header>
 
-      {page === "my-bookings" ? (
+      {page === "notifications" ? (
+        <NotificationsCenterPage
+          notifications={notifications}
+          onUpdateNotifications={updateNotifications}
+          onNavigate={navigate}
+        />
+      ) : page === "booking-cancel" ? (
+        <CancellationPage
+          bookingId={myBookingId}
+          onNavigate={navigate}
+        />
+      ) : page === "booking-refund" ? (
+        <RefundDetailsPage
+          bookingId={myBookingId}
+          onNavigate={navigate}
+        />
+      ) : page === "booking-details" ? (
+        <BookingDetailsPage
+          bookingId={myBookingId}
+          onNavigate={navigate}
+        />
+      ) : page === "booking-ticket" ? (
+        <ETicketViewPage
+          bookingId={myBookingId}
+          onNavigate={navigate}
+        />
+      ) : page === "my-bookings" ? (
         <MyBookingsPage onNavigate={navigate} />
+      ) : page === "profile" ? (
+        <PassengerProfilePage
+          profile={passengerProfile}
+          onNavigate={navigate}
+        />
+      ) : page === "profile-edit" ? (
+        <EditProfilePage
+          profile={passengerProfile}
+          onSave={savePassengerProfile}
+          onNavigate={navigate}
+        />
+      ) : page === "profile-settings" ? (
+        <AccountSettingsPage
+          profile={passengerProfile}
+          onUpdatePreferences={updateProfilePreferences}
+          onNavigate={navigate}
+        />
+      ) : page === "forgot-password" ? (
+        <ForgotPasswordPage
+          recoveryData={recoveryData}
+          onSaveRecoveryData={saveRecoveryData}
+          onNavigate={navigate}
+        />
+      ) : page === "verify-otp" ? (
+        <VerifyOtpPage
+          recoveryData={recoveryData}
+          onSaveRecoveryData={saveRecoveryData}
+          onNavigate={navigate}
+        />
+      ) : page === "reset-password" ? (
+        <ResetPasswordPage
+          recoveryData={recoveryData}
+          onNavigate={navigate}
+        />
       ) : page === "login" ? (
         <LoginPage onNavigate={navigate} />
       ) : page === "register" ? (

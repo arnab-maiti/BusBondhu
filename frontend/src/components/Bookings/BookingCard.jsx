@@ -20,7 +20,16 @@ export default function BookingCard({ booking, onNavigate }) {
 
   const handleViewTicket = () => {
     if (onNavigate) {
-      onNavigate("confirmation", {
+      onNavigate("booking-ticket", {
+        ...booking,
+        bookingId: id,
+      });
+    }
+  };
+
+  const handleViewDetails = () => {
+    if (onNavigate) {
+      onNavigate("booking-details", {
         ...booking,
         bookingId: id,
       });
@@ -166,13 +175,29 @@ export default function BookingCard({ booking, onNavigate }) {
           )}
 
           {status === "cancelled" && (
-            <span className="refund-status-note">
-              ✓ Full refund processed to original payment method
-            </span>
+            <button
+              type="button"
+              className="action-btn details-btn"
+              onClick={() => onNavigate && onNavigate("booking-refund", { bookingId: id })}
+              aria-label={`View refund audit details for ${id}`}
+            >
+              <span aria-hidden="true">🧾</span>
+              <span>Refund Details</span>
+            </button>
           )}
         </div>
 
         <div className="actions-right">
+          <button
+            type="button"
+            className="action-btn details-btn"
+            onClick={handleViewDetails}
+            aria-label={`View booking details for ${id}`}
+          >
+            <span aria-hidden="true">📋</span>
+            <span>Details</span>
+          </button>
+
           <button
             type="button"
             className="action-btn ticket-btn"

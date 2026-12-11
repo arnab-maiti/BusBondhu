@@ -1,6 +1,9 @@
 import { prisma } from "../config/database.js";
 import { Prisma } from "@prisma/client";
 
+const MAX_PAGE = 100000;
+const MAX_LIMIT = 100;
+
 function createServiceError(message, statusCode = 400) {
   const error = new Error(message);
   error.statusCode = statusCode;
@@ -203,6 +206,18 @@ export async function searchTrips({
     toStopId,
   });
 
+  if (!Number.isSafeInteger(page) || page < 1 || page > MAX_PAGE) {
+    throw createServiceError("Invalid pagination parameters", 400);
+  }
+
+  if (
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > MAX_LIMIT
+  ) {
+    throw createServiceError("Invalid pagination parameters", 400);
+  }
+
   const offset = (page - 1) * limit;
 
   if (!Number.isSafeInteger(offset)) {
@@ -233,8 +248,12 @@ export async function searchTrips({
   // One lateral subquery per side guarantees at most one origin and
   // one destination row per trip, so repeated stop names cannot
   // duplicate results or inflate the count.
-  const [trips, countResult] = await prisma.$transaction([
-    prisma.$queryRaw`
+  // A repeatable-read snapshot keeps the page rows and total count
+  // consistent even if another transaction inserts or cancels a trip
+  // between the two queries.
+  const [trips, countResult] = await prisma.$transaction(
+    [
+      prisma.$queryRaw`
       SELECT
         t."id" AS "tripId",
         t."departureTime",
@@ -347,7 +366,11 @@ export async function searchTrips({
 
       WHERE ${conditions}
     `,
-  ]);
+    ],
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+    }
+  );
 
   const total = Number(countResult[0]?.total ?? 0);
 

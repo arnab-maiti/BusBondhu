@@ -413,6 +413,52 @@ describe("Passenger search integration", () => {
         },
         message: "Invalid fromStopId",
       },
+      {
+        query: {
+          fromStopId: 940201,
+          toStopId: "not-a-number",
+          journeyDate: FIXTURE_SEARCH_DATE,
+        },
+        message: "Invalid toStopId",
+      },
+      {
+        query: {
+          fromStopId: 940201,
+          toStopId: 940201,
+          journeyDate: FIXTURE_SEARCH_DATE,
+        },
+        message: "Origin and destination cannot be the same stop",
+      },
+      {
+        query: {
+          from: "Fixture Alpha Terminal",
+          to: "   ",
+          journeyDate: FIXTURE_SEARCH_DATE,
+        },
+        message: "to cannot be empty",
+      },
+      {
+        query: {
+          from: "x".repeat(201),
+          to: "Fixture Beta Junction",
+          journeyDate: FIXTURE_SEARCH_DATE,
+        },
+        message: "from is too long",
+      },
+      {
+        query: {
+          from: "Fixture Alpha Terminal",
+          to: "Fixture Beta Junction",
+        },
+        message: "Journey date must use YYYY-MM-DD format",
+      },
+      {
+        query: {
+          ...MAIN_SEARCH,
+          page: 100001,
+        },
+        message: "Invalid pagination parameters",
+      },
     ];
 
     for (const testCase of cases) {

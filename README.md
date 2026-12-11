@@ -17,3 +17,12 @@ You can also try [the experimental native React Compiler support in plugin-react
 ## Expanding the ESLint configuration
 
 If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+
+## Backend API documentation
+
+- [Phase 3 — Trip Management and Passenger Bus Search](docs/phase-3-trip-search.md)
+- [Phase 4 — Seat Layout and Seat Availability](docs/phase-4-seat-management.md)
+- [Phase 5 — Booking and Seat Locking](docs/phase-5-bookings.md)
+- [Phase 6 — Passenger Authentication and Profile Management](docs/phase-6-passenger-auth.md)
+- [Phase 6.1 — Authentication and Booking Hardening](docs/phase-6.1-auth-hardening.md)
+- [Phase 7 — Razorpay Payments and Booking Confirmation](docs/phase-7-payments.md)
